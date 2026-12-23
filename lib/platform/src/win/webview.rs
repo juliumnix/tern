@@ -9,10 +9,10 @@
 //! Until a controller exists its web view keeps what the app asked for
 //! (address, place, visibility, focus) and applies it on arrival. Title,
 //! address, history, loading, failures, focus and new-window requests
-//! (which open nothing here) reach the app as [`Event::WebView`]. A popup (a
-//! new window the page gave a size or position) is `WebView2`'s to open
-//! instead, in a window of its own that keeps `window.opener`, unless
-//! scripts control the page. `WebView2`
+//! reach the app as [`Event::WebView`], and those requests open nothing here
+//! except popups: a new window given a size or position is `WebView2`'s
+//! to open, in a window of its own that keeps `window.opener`, unless scripts
+//! control the page. `WebView2`
 //! reports no scrolling: a script of the app's in the top frame
 //! ([`crate::webview::SCROLL_SCRIPT`]) posts the page's scroll offset through
 //! `chrome.webview`, reported as [`WebViewEvent::Scrolled`]. `WebView2`

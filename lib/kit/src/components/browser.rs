@@ -21,7 +21,8 @@
 //! free space opens one. What the user does to the tabs ([`TabEdit`]) goes to
 //! the host ([`BrowserAction::EditTabs`]), which applies it ([`Tabs::edit`])
 //! and shows the result; a page asking for a new window opens a tab beside
-//! its own by default ([`BrowserAction::NewWindow`]).
+//! its own by default ([`BrowserAction::NewWindow`]; on Windows a popup with a
+//! size or position opens in a window of `WebView2`'s own and never gets here).
 //!
 //! The pages keep their cookies, storage and caches in the website data
 //! store their [`Page::profile`] names. Hosts with stores to offer name the

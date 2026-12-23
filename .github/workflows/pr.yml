@@ -63,6 +63,12 @@ jobs:
               sudo apt-get install -y --no-install-recommends mold mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core jq
               echo 'COMPILER_PATH=/usr/libexec/mold' >>"$GITHUB_ENV"
 
+         - name: Add swap (fork only)
+           if: matrix.recipe == 'clippy'
+           run: |
+              sudo fallocate -l 20G /mnt/swap-tern && sudo chmod 600 /mnt/swap-tern
+              sudo mkswap /mnt/swap-tern && sudo swapon /mnt/swap-tern; free -g; df -h / /mnt
+
          - name: Check
            env:
               RECIPE: ${{ matrix.recipe }}
