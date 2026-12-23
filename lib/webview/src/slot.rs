@@ -125,7 +125,9 @@ pub enum WebEvent {
 	/// The web view gained (`true`) or lost keyboard focus.
 	Focus(bool),
 	/// The page asked for a new window (a `target="_blank"` link,
-	/// `window.open`) at this address; nothing opens unless the app does.
+	/// `window.open`) at this address; nothing opens unless the app does,
+	/// but for popups on Windows
+	/// ([`WebViewEvent::NewWindow`](stencil_platform::WebViewEvent::NewWindow)).
 	NewWindow(String),
 	/// The still asked for with [`WebDocument::web_snapshot`]: `key` is the
 	/// image, registered with the document and kept by the slot as its

@@ -14,14 +14,15 @@
 //! page back and forward and ⌘R (PCs Ctrl+R, F5) reloads it ([`run`]); a
 //! page asking for a new window gets
 //! a browser block beside, keeping its data in the opener's website data
-//! store. The profile chip in the address bar names the block's store and
-//! switches it ([`super::webdata`]; macOS and Linux). ⌥⌘I and F12 open the
-//! focused block's Web Inspector ([`inspect`]): in a window of its own, or (WPE
-//! WebKit) as a page in a browser block beside, or a toast says where to
-//! inspect it instead (iOS, the web). The page zooms with the font size (⌘+ ⌘−)
-//! as everything in panes does ([`super::zoom`]), a browser's page zoom, times
-//! its own: a pinch over the page zooms it alone, kept with the block's page
-//! ([`super::zoom::magnify_page`]).
+//! store (on Windows a popup with a size or position opens in a window of
+//! `WebView2`'s own). The profile chip in the address bar names the block's
+//! store and switches it ([`super::webdata`]; macOS and Linux). ⌥⌘I and F12
+//! open the focused block's Web Inspector ([`inspect`]): in a window of its
+//! own, or (WPE WebKit) as a page in a browser block beside, or a toast says
+//! where to inspect it instead (iOS, the web). The page zooms with the font
+//! size (⌘+ ⌘−) as everything in panes does ([`super::zoom`]), a browser's
+//! page zoom, times its own: a pinch over the page zooms it alone, kept with
+//! the block's page ([`super::zoom::magnify_page`]).
 //!
 //! Text typed into an address field that is no address is searched on Google
 //! ([`POLICY`]), and goes to Google for the searches it predicts
