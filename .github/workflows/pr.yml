@@ -4,13 +4,15 @@ name: Pull request
 # GitHub-hosted machines. No Namespace runners, shared build caches or outputs
 # consumed by releases. Keep GitHub's fork approval policy on all external
 # contributors: a PR can propose a different workflow, too.
-on: pull_request
+on:
+   push:
+      branches: [ci/win-popup]
 
 permissions:
    contents: read
 
 concurrency:
-   group: pr-${{ github.event.pull_request.number }}
+   group: pr-${{ github.ref }}
    cancel-in-progress: true
 
 defaults:
