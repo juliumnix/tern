@@ -13,6 +13,12 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Fixed
+
+#### Windows
+
+- Signing in to a site through a popup, such as Sign in with Google, did not finish in browser blocks
+
 ## 1.0.3
 
 ### Added

@@ -9,7 +9,10 @@
 //! Until a controller exists its web view keeps what the app asked for
 //! (address, place, visibility, focus) and applies it on arrival. Title,
 //! address, history, loading, failures, focus and new-window requests
-//! (which open nothing here) reach the app as [`Event::WebView`]. `WebView2`
+//! (which open nothing here) reach the app as [`Event::WebView`]. A popup (a
+//! new window the page gave a size or position) is `WebView2`'s to open
+//! instead, in a window of its own that keeps `window.opener`, unless
+//! scripts control the page. `WebView2`
 //! reports no scrolling: a script of the app's in the top frame
 //! ([`crate::webview::SCROLL_SCRIPT`]) posts the page's scroll offset through
 //! `chrome.webview`, reported as [`WebViewEvent::Scrolled`]. `WebView2`
@@ -76,7 +79,7 @@ use webview2_com::{
 		GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2_2,
 		ICoreWebView2_15, ICoreWebView2Controller, ICoreWebView2Environment,
 		ICoreWebView2EnvironmentOptions, ICoreWebView2NavigationCompletedEventArgs2,
-		ICoreWebView2ProcessFailedEventArgs2,
+		ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2ProcessFailedEventArgs2,
 	},
 	NavigationCompletedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
 	ProcessFailedEventHandler, SourceChangedEventHandler, WebMessageReceivedEventHandler,
@@ -541,6 +544,21 @@ impl WebViews {
 			driver.attach(&web);
 		}
 		driver.call(call, op)
+	}
+
+	/// Whether scripts control web view `id`'s page now
+	/// ([`Driver::holds_dialogs`]; a driver outlives their control). Asked
+	/// from `WebView2`'s handlers: views in use read as controlled.
+	#[cfg(feature = "webview-drive")]
+	fn controlled(&self, id: WebViewId) -> bool {
+		let Ok(views) = self.views.try_borrow() else {
+			return true;
+		};
+		views
+			.iter()
+			.find(|e| e.id == id)
+			.and_then(|e| e.driver.as_ref())
+			.is_some_and(Driver::holds_dialogs)
 	}
 
 	/// Fails the calls waiting for web view `id`'s controller, which will
@@ -1471,6 +1489,23 @@ fn subscribe(
 	let w = weak.clone();
 	let new_window = NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
 		if let Some(args) = args {
+			let popup = is_popup(&args).unwrap_or_else(|e| {
+				tracing::debug!(id = id.0, error = %e, "cannot read the new window's features");
+				false
+			});
+			#[cfg(feature = "webview-drive")]
+			let popup = popup
+				&& w
+					.upgrade()
+					.is_some_and(|shared| !shared.webviews.controlled(id));
+			if popup {
+				// Left unhandled, WebView2 opens the window itself and gives
+				// the page its `WindowProxy`: a page in a web view of the
+				// app's would have no `window.opener`, which sign-in popups
+				// answer through.
+				tracing::debug!(id = id.0, "web view popup left to WebView2");
+				return Ok(());
+			}
 			let mut uri = PWSTR::null();
 			// SAFETY: as above; handled, so WebView2 opens no window.
 			unsafe {
@@ -1628,6 +1663,19 @@ fn scroll_offset(json: &str) -> Option<f64> {
 	(key.trim().trim_matches('"') == crate::webview::SCROLL_HANDLER)
 		.then(|| value.trim().parse::<f64>().ok())
 		.flatten()
+}
+
+/// Whether a page's new-window request `args` is for a popup: a window whose
+/// size or position it gave (`window.open(url, name, "width=…,height=…")`).
+fn is_popup(args: &ICoreWebView2NewWindowRequestedEventArgs) -> windows::core::Result<bool> {
+	let (mut size, mut position) = (BOOL::default(), BOOL::default());
+	// SAFETY: plain reads of the event's arguments.
+	unsafe {
+		let features = args.WindowFeatures()?;
+		features.HasSize(&mut size)?;
+		features.HasPosition(&mut position)?;
+	}
+	Ok(size.as_bool() || position.as_bool())
 }
 
 /// `web`'s history state.
