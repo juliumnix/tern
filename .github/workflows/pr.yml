@@ -6,7 +6,7 @@ name: Pull request
 # contributors: a PR can propose a different workflow, too.
 on:
    push:
-      branches: [ci/win-popup]
+      branches: ["ci/win-popup*"]
 
 permissions:
    contents: read

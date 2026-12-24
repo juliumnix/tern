@@ -4,7 +4,7 @@ name: Targeted checks
 # typecheck of every platform host, apart from the full run so they answer first.
 on:
    push:
-      branches: [ci/win-popup]
+      branches: ["ci/win-popup*"]
 
 permissions:
    contents: read

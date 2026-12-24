@@ -4,7 +4,7 @@ name: Windows test build
 # run the popup harness against.
 on:
    push:
-      branches: [ci/win-popup]
+      branches: ["ci/win-popup*"]
 
 permissions:
    contents: read
