@@ -267,6 +267,14 @@ impl Host {
 		self.window().show(true);
 	}
 
+	/// [`activate_app`](Self::activate_app) with another program's
+	/// `xdg_activation` token: a Wayland compositor that accepts it raises the
+	/// window though the user's focus is elsewhere. X11 activates as usual.
+	pub fn activate_app_with_token(&mut self, token: String) {
+		self.win.shared.activation_token.replace(Some(token));
+		self.window().show(true);
+	}
+
 	/// Gives the front back: minimizes the window (the server may ignore it).
 	pub fn hide_app(&mut self) {
 		self.window().mutate(Win::minimize);
@@ -991,6 +999,11 @@ impl Host {
 	pub fn set_webview_visible(&mut self, id: WebViewId, visible: bool) {
 		self.win.webviews.set_visible(&self.win, id, visible);
 	}
+
+	/// Does nothing: this engine opens no popups of its own, every new window
+	/// is the app's ([`WebViewEvent::NewWindow`](crate::WebViewEvent::NewWindow)).
+	#[cfg(feature = "webview")]
+	pub const fn set_webview_popups(&mut self, _id: WebViewId, _on: bool) {}
 
 	/// Loads `url` in web view `id`.
 	#[cfg(feature = "webview")]

@@ -1,0 +1,60 @@
+name: Targeted checks
+
+# Fork only, never part of the pull request: the tests next to the change and a
+# typecheck of every platform host, apart from the full run so they answer first.
+on:
+   push:
+      branches: [ci/win-popup]
+
+permissions:
+   contents: read
+
+env:
+   CARGO_TERM_COLOR: always
+   CARGO_INCREMENTAL: '0'
+   CARGO_BUILD_JOBS: '3'
+   NEXTEST_PROFILE: ci
+
+jobs:
+   tests:
+      name: Tests (${{ matrix.name }})
+      runs-on: ubuntu-24.04
+      timeout-minutes: 90
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - { name: libs, args: '-p stencil-webview -p stencil-platform -p stencil-kit -p tern-surface' }
+               - { name: tern, args: "-p tern --lib -E 'test(view::browser) + test(view::automation) + test(view::keys) + test(view::quicklook)'" }
+      steps:
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
+         - run: rustup toolchain install
+         - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+           with:
+              tool: just,cargo-nextest
+              fallback: none
+         - run: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends mold mesa-vulkan-drivers libvulkan1 libegl1 libegl-mesa0 libgl1-mesa-dri fonts-dejavu-core jq
+              echo 'COMPILER_PATH=/usr/libexec/mold' >>"$GITHUB_ENV"
+              sudo fallocate -l 20G /mnt/swap-tern && sudo chmod 600 /mnt/swap-tern
+              sudo mkswap /mnt/swap-tern && sudo swapon /mnt/swap-tern
+         - run: just assets lib app tools/oracle/native
+         - run: cargo nextest run --locked --no-tests=fail ${{ matrix.args }}
+
+   hosts:
+      name: Host (${{ matrix.target }})
+      runs-on: ubuntu-24.04
+      timeout-minutes: 30
+      strategy:
+         fail-fast: false
+         matrix:
+            target: [wasm32-unknown-unknown, aarch64-linux-android, aarch64-apple-ios, aarch64-apple-darwin]
+      steps:
+         - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+           with:
+              persist-credentials: false
+         - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+         - run: cargo check --locked -p stencil-platform --features webview --target ${{ matrix.target }}
