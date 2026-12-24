@@ -315,22 +315,6 @@ impl Driver {
 			self.0.answer(call, Err(why.to_owned()));
 		}
 	}
-
-	/// Whether the app holds the page's dialogs ([`WebCall::Dialogs`]), as it
-	/// does while scripts control the page: a call still waiting counts, and
-	/// so does a page that cannot be driven. Asked from `WebView2`'s
-	/// handlers, which may run inside one of the driver's own calls: a state
-	/// in use reads as held.
-	pub fn holds_dialogs(&self) -> bool {
-		let Ok(state) = self.0.state.try_borrow() else {
-			return true;
-		};
-		let waiting = state.queue.iter().rev().find_map(|(_, op)| match op {
-			WebCall::Dialogs(on) => Some(*on),
-			_ => None,
-		});
-		state.failed.is_some() || waiting.unwrap_or(state.dialogs)
-	}
 }
 
 /// The name of what `op` asks, for the log (never its payload).
