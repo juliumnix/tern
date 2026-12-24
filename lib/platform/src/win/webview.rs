@@ -9,10 +9,10 @@
 //! Until a controller exists its web view keeps what the app asked for
 //! (address, place, visibility, focus) and applies it on arrival. Title,
 //! address, history, loading, failures, focus and new-window requests
-//! reach the app as [`Event::WebView`], and those requests open nothing here
-//! except popups: a new window given a size or position is `WebView2`'s
-//! to open, in a window of its own that keeps `window.opener`, unless scripts
-//! control the page. `WebView2`
+//! (which open nothing here) reach the app as [`Event::WebView`]; where the
+//! app allows it ([`WebViews::set_popups`]) a popup the user asked for is
+//! `WebView2`'s to open instead, in a window of its own that keeps
+//! `window.opener`. `WebView2`
 //! reports no scrolling: a script of the app's in the top frame
 //! ([`crate::webview::SCROLL_SCRIPT`]) posts the page's scroll offset through
 //! `chrome.webview`, reported as [`WebViewEvent::Scrolled`]. `WebView2`
@@ -182,6 +182,9 @@ struct Entry {
 	/// Its page leaves a plain Escape to the app ([`WebViewLook::escapes`];
 	/// shared with its accelerator key handler).
 	escapes:    Rc<Cell<bool>>,
+	/// Its page may open popups ([`WebViews::set_popups`]; shared with its
+	/// new-window handler).
+	popups:     Rc<Cell<bool>>,
 	/// What drives its page, from its first call on.
 	#[cfg(feature = "webview-drive")]
 	driver:     Option<Driver>,
@@ -241,6 +244,7 @@ impl WebViews {
 			file: Rc::default(),
 			playing: Rc::default(),
 			escapes: Rc::default(),
+			popups: Rc::default(),
 			#[cfg(feature = "webview-drive")]
 			driver: None,
 		});
@@ -442,6 +446,15 @@ impl WebViews {
 		}
 	}
 
+	/// Whether web view `id`'s page may open the popups the user asks it for
+	/// ([`is_popup`]) in windows of `WebView2`'s own; else they are reported,
+	/// as every other new window is ([`WebViewEvent::NewWindow`]).
+	pub fn set_popups(&self, id: WebViewId, on: bool) {
+		if let Some(entry) = self.views.borrow().iter().find(|e| e.id == id) {
+			entry.popups.set(on);
+		}
+	}
+
 	/// Loads `url` in web view `id`.
 	pub fn navigate(&self, id: WebViewId, url: &str) {
 		let mut views = self.views.borrow_mut();
@@ -544,21 +557,6 @@ impl WebViews {
 			driver.attach(&web);
 		}
 		driver.call(call, op)
-	}
-
-	/// Whether scripts control web view `id`'s page now
-	/// ([`Driver::holds_dialogs`]; a driver outlives their control). Asked
-	/// from `WebView2`'s handlers: views in use read as controlled.
-	#[cfg(feature = "webview-drive")]
-	fn controlled(&self, id: WebViewId) -> bool {
-		let Ok(views) = self.views.try_borrow() else {
-			return true;
-		};
-		views
-			.iter()
-			.find(|e| e.id == id)
-			.and_then(|e| e.driver.as_ref())
-			.is_some_and(Driver::holds_dialogs)
 	}
 
 	/// Fails the calls waiting for web view `id`'s controller, which will
@@ -1198,7 +1196,7 @@ fn attach(weak: &Weak<Shared>, id: WebViewId, controller: ICoreWebView2Controlle
 			return;
 		},
 	};
-	let (file, keys) = {
+	let (file, popups, keys) = {
 		let views = shared.webviews.views.borrow();
 		let Some(entry) = views.iter().find(|e| e.id == id) else {
 			drop(views);
@@ -1206,12 +1204,12 @@ fn attach(weak: &Weak<Shared>, id: WebViewId, controller: ICoreWebView2Controlle
 			orphan(controller);
 			return;
 		};
-		(Rc::clone(&entry.file), PageKeys {
+		(Rc::clone(&entry.file), Rc::clone(&entry.popups), PageKeys {
 			playing: Rc::clone(&entry.playing),
 			escapes: Rc::clone(&entry.escapes),
 		})
 	};
-	let subscribed = subscribe(weak, id, &controller, &web, file, keys);
+	let subscribed = subscribe(weak, id, &controller, &web, file, popups, keys);
 	if let Err(e) = &subscribed {
 		tracing::warn!(id = id.0, code = e.code().0, error = %e, "WebView2 refused its handlers");
 		report(
@@ -1285,14 +1283,15 @@ fn app_first(vk: u32) -> bool {
 
 /// Reports `web`'s title, address, loading, failures, history, focus and
 /// new-window requests as web view `id`'s events, routes its accelerator
-/// keys through the window first, and serves its private origin from
-/// `file`.
+/// keys through the window first, serves its private origin from `file`, and
+/// leaves its popups to `WebView2` while `popups` ([`Entry::popups`]).
 fn subscribe(
 	weak: &Weak<Shared>,
 	id: WebViewId,
 	controller: &ICoreWebView2Controller,
 	web: &ICoreWebView2,
 	file: Rc<RefCell<Option<Scope>>>,
+	popups: Rc<Cell<bool>>,
 	keys: PageKeys,
 ) -> windows::core::Result<()> {
 	let mut token = 0_i64;
@@ -1489,15 +1488,11 @@ fn subscribe(
 	let w = weak.clone();
 	let new_window = NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
 		if let Some(args) = args {
-			let popup = is_popup(&args).unwrap_or_else(|e| {
-				tracing::debug!(id = id.0, error = %e, "cannot read the new window's features");
-				false
-			});
-			#[cfg(feature = "webview-drive")]
-			let popup = popup
-				&& w
-					.upgrade()
-					.is_some_and(|shared| !shared.webviews.controlled(id));
+			let popup = popups.get()
+				&& is_popup(&args).unwrap_or_else(|e| {
+					tracing::debug!(id = id.0, error = %e, "cannot read the new-window request");
+					false
+				});
 			if popup {
 				// Left unhandled, WebView2 opens the window itself and gives
 				// the page its `WindowProxy`: a page in a web view of the
@@ -1665,17 +1660,20 @@ fn scroll_offset(json: &str) -> Option<f64> {
 		.flatten()
 }
 
-/// Whether a page's new-window request `args` is for a popup: a window whose
-/// size or position it gave (`window.open(url, name, "width=…,height=…")`).
+/// Whether a page's new-window request `args` is for a popup the user asked
+/// for: a window whose size or position it gave (`window.open(url, name,
+/// "width=…,height=…")`) from a click or key press. `WebView2` blocks no
+/// popups, so one a page opens by itself is not taken for the user's.
 fn is_popup(args: &ICoreWebView2NewWindowRequestedEventArgs) -> windows::core::Result<bool> {
-	let (mut size, mut position) = (BOOL::default(), BOOL::default());
+	let (mut user, mut size, mut position) = (BOOL::default(), BOOL::default(), BOOL::default());
 	// SAFETY: plain reads of the event's arguments.
 	unsafe {
+		args.IsUserInitiated(&mut user)?;
 		let features = args.WindowFeatures()?;
 		features.HasSize(&mut size)?;
 		features.HasPosition(&mut position)?;
 	}
-	Ok(size.as_bool() || position.as_bool())
+	Ok(user.as_bool() && (size.as_bool() || position.as_bool()))
 }
 
 /// `web`'s history state.

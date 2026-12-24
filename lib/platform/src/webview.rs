@@ -282,10 +282,9 @@ pub enum WebViewEvent {
 	/// The web view gained (`true`) or lost keyboard focus.
 	Focus(bool),
 	/// The page asked for a new window (a `target="_blank"` link,
-	/// `window.open`) at this address; nothing opens unless the app does. On
-	/// Windows a popup (a size or position given to `window.open`) opens in
-	/// a window of `WebView2`'s own, unreported, unless the app holds the
-	/// page's dialogs (`WebCall::Dialogs`).
+	/// `window.open`) at this address; nothing opens unless the app does, or
+	/// lets the page open its popups
+	/// ([`Host::set_webview_popups`](crate::Host::set_webview_popups)).
 	NewWindow(String),
 	/// The page asked for a security key or passkey (WebAuthn) and the
 	/// engine refused it: on macOS `WebKit` serves them only to apps holding
