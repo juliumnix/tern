@@ -3,6 +3,7 @@ name: Windows test build
 # Fork only, never part of the pull request: an unsigned development Tern to
 # run the popup harness against.
 on:
+   workflow_dispatch:
    push:
       branches: ["ci/win-popup*"]
 

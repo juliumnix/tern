@@ -3,6 +3,7 @@ name: Targeted checks
 # Fork only, never part of the pull request: the tests next to the change and a
 # typecheck of every platform host, apart from the full run so they answer first.
 on:
+   workflow_dispatch:
    push:
       branches: ["ci/win-popup*"]
 

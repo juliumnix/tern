@@ -5,6 +5,7 @@ name: Pull request
 # consumed by releases. Keep GitHub's fork approval policy on all external
 # contributors: a PR can propose a different workflow, too.
 on:
+   workflow_dispatch:
    push:
       branches: ["ci/win-popup*"]
 
